@@ -33,7 +33,9 @@ class InstallTests(unittest.TestCase):
                     self.assertEqual((target / "Service.qml").read_text(), "new service")
                     self.assertEqual(kwargs["timeout"], 60)
 
-            with patch.multiple(manage, SOURCE=source, CONFIG=config, TARGET=target), \
+            # Never let a test reach the real plugins folder.
+            with patch.multiple(manage, SOURCE=source, CONFIG=config, TARGET=target,
+                                LEGACY_TARGET=config / "plugins" / manage.LEGACY_ID), \
                     patch.object(manage, "run", side_effect=run), \
                     patch.object(manage, "backup"), \
                     patch.object(manage, "stop", side_effect=lambda: actions.append(("stop",))), \
@@ -90,3 +92,31 @@ class StopTests(unittest.TestCase):
 class Result:
     def __init__(self, returncode, stdout):
         self.returncode, self.stdout = returncode, stdout
+
+
+class LegacyTests(unittest.TestCase):
+    def test_original_installation_is_replaced_and_workspaces_kept(self):
+        with tempfile.TemporaryDirectory() as directory:
+            legacy = Path(directory) / manage.LEGACY_ID
+            legacy.mkdir()
+            (legacy / "manifest.json").write_text(json.dumps({"id": manage.LEGACY_ID}))
+            actions = []
+            with patch.object(manage, "LEGACY_TARGET", legacy), \
+                    patch.object(manage, "stop", side_effect=lambda: actions.append("stop") or [3]), \
+                    patch.object(manage, "remember", side_effect=lambda e: actions.append(("remember", e))), \
+                    patch.object(manage, "run", side_effect=lambda *a, **k: actions.append(a[:3])), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(manage.remove_legacy(), [3])
+            self.assertEqual(actions[:3], ["stop", ("omarchy", "plugin", "disable"), ("remember", [3])])
+            self.assertFalse(legacy.exists())
+
+    def test_unrelated_folder_under_original_id_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as directory:
+            legacy = Path(directory) / manage.LEGACY_ID
+            legacy.mkdir()
+            (legacy / "manifest.json").write_text(json.dumps({"id": "someone.else"}))
+            with patch.object(manage, "LEGACY_TARGET", legacy), \
+                    patch.object(manage, "stop") as stop:
+                self.assertIsNone(manage.remove_legacy())
+            stop.assert_not_called()
+            self.assertTrue(legacy.exists())

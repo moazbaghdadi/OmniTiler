@@ -42,18 +42,18 @@ def main():
         wait_for(client, "Lifecycle demo failed to open")
         ipc("activate")
         wait_for(lambda: client()["floating"], "Activation did not float demo")
-        run("omarchy", "plugin", "disable", "theboxer71.omnitiler")
+        run("omarchy", "plugin", "disable", "moazbaghdadi.omnitiler-plus")
         # Disable destroys the QML owner; cleanup must work without a prior IPC deactivate.
         until = time.monotonic() + 8
         while client()["floating"] and time.monotonic() < until:
             time.sleep(0.1)
         assert not client()["floating"], "QML destruction left a managed window floating"
         checks.append("Direct plugin disable restores managed windows")
-        run("omarchy", "plugin", "enable", "theboxer71.omnitiler", "--section", "center", "--after", "omarchy.clock")
+        run("omarchy", "plugin", "enable", "moazbaghdadi.omnitiler-plus", "--section", "center", "--after", "omarchy.clock")
         time.sleep(1)
         ipc("activate")
         wait_for(lambda: client()["floating"], "Re-enable failed")
-        pids = run("pgrep", "-f", "^/usr/bin/python3 -u .*/theboxer71.omnitiler/engine.py$").splitlines()
+        pids = run("pgrep", "-f", "^/usr/bin/python3 -u .*/moazbaghdadi.omnitiler-plus/engine.py$").splitlines()
         assert len(pids) == 1, pids
         os.kill(int(pids[0]), signal.SIGKILL)
         wait_for(lambda: bool(ipc("status")["error"]), "Helper termination not reflected in status")
@@ -62,7 +62,7 @@ def main():
         checks.append("Forced helper kill is reported; next start restores journaled windows")
 
         # Test EOF cleanup independently of Quickshell.
-        run("omarchy", "plugin", "disable", "theboxer71.omnitiler")
+        run("omarchy", "plugin", "disable", "moazbaghdadi.omnitiler-plus")
         worker = subprocess.Popen([sys.executable, "-u", str(ROOT / "engine.py")],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         try:
@@ -84,10 +84,10 @@ def main():
         config = json.loads(config_path.read_text())
         expected = json.loads(json.dumps(initial_config))
         for entries in expected["bar"]["layout"].values():
-            entries[:] = [e for e in entries if e["id"] != "theboxer71.omnitiler"]
-        expected["plugins"] = [e for e in expected.get("plugins", []) if e["id"] != "theboxer71.omnitiler"]
+            entries[:] = [e for e in entries if e["id"] != "moazbaghdadi.omnitiler-plus"]
+        expected["plugins"] = [e for e in expected.get("plugins", []) if e["id"] != "moazbaghdadi.omnitiler-plus"]
         assert config == expected, "Removal changed unrelated shell settings"
-        assert not (Path.home() / ".config/omarchy/plugins/theboxer71.omnitiler").exists()
+        assert not (Path.home() / ".config/omarchy/plugins/moazbaghdadi.omnitiler-plus").exists()
         run(sys.executable, str(ROOT / "manage.py"), "install")
         time.sleep(1)
         assert json.loads(config_path.read_text()) == initial_config
@@ -104,7 +104,8 @@ def main():
         wait_for(lambda: tuple(client()["at"] + client()["size"]) == expected_rect,
                  "Theme switch did not preserve center geometry")
         time.sleep(1)  # Screenshot after compositor animation and terminal reflow.
-        run("grim", "-o", h.query("monitors")[0]["name"], str(ROOT / "docs/preview-light.png"))
+        (ROOT / "test-results").mkdir(exist_ok=True)
+        run("grim", "-o", h.query("monitors")[0]["name"], str(ROOT / "test-results/light-theme.png"))
         ipc("deactivate")
         wait_for(lambda: not client()["floating"], "Theme test cleanup failed")
         checks.append("Alternate light theme loads; themed widget and placement still work")

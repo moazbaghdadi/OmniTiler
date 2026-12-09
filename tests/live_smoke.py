@@ -81,7 +81,9 @@ def main():
                 assert all(abs(a - b) <= 1 for a, b in zip(c["at"] + c["size"], rect)), c
             checks.append(f"{n} windows: geometry, occupancy and focus correct")
             if n == 3:
-                subprocess.run(["grim", "-o", monitor["name"], str(ROOT / "docs/preview.png")], check=True)
+                # Captures the whole monitor: kept out of the repository's docs.
+                (ROOT / "test-results").mkdir(exist_ok=True)
+                subprocess.run(["grim", "-o", monitor["name"], str(ROOT / "test-results/three-windows.png")], check=True)
         # Close left, refill it, keeping the other two fixed.
         children[1].terminate()
         children[1].wait(timeout=5)

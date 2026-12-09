@@ -1,8 +1,13 @@
-# OmniTiler — Ultrawide Window Tiler for Omarchy
+# OmniTiler+ — Ultrawide Window Tiler for Omarchy
 
-This fork adds independent workspace layouts, configurable column widths, and
-vertical stacking to [PixDevsApps/OmniTiler](https://github.com/PixDevsApps/OmniTiler).
-The existing preview images show the upstream version.
+OmniTiler+ is an independent continuation of
+[OmniTiler](https://github.com/PixDevsApps/OmniTiler) by Fredrick Thorsen. It
+adds independent workspace layouts, editable column presets, optional and
+stacked columns, monitor sleep handling, and support for Omarchy 4.6 /
+Hyprland 0.57. It is published as its own plugin, `moazbaghdadi.omnitiler-plus`,
+and is not affiliated with the original.
+
+![OmniTiler+ with three tiled windows and the column layouts panel](preview.png)
 
 ## How it works
 
@@ -12,7 +17,8 @@ independently when you switch elsewhere or toggle another workspace.
 
 The default proportions are **30 / 40 / 30**. Right-click the bar icon to open
 **Column layouts**, with **30 / 40 / 30** and **25 / 50 / 25** presets. Click a
-preview to apply it, choose **Edit**, or select **Add preset** to create another.
+preview to apply it, choose **Edit**, or select **Add preset** to create another
+([screenshot](docs/presets-panel.png)).
 The editor previews your proportions, shows their total, and enables **Save &
 apply** when enabled columns are at least 5% and they total 100%. Set **0%** to
 disable a column: `0 / 60 / 40` or `50 / 0 / 50` gives two columns, and
@@ -68,15 +74,9 @@ does not edit Hyprland configuration or require root access.
 
 ## Install
 
-The fork retains the upstream plugin ID. Use one installation only; the local
-installer below replaces that ID's installed copy. The development changes must
-be committed and pushed before installing them directly from the fork URL.
-
-For a published version of the fork:
-
 ```sh
 omarchy plugin add https://github.com/moazbaghdadi/OmniTiler --enable
-omarchy plugin enable theboxer71.omnitiler --section center --after omarchy.clock
+omarchy plugin enable moazbaghdadi.omnitiler-plus --section center --after omarchy.clock
 ```
 
 The second command places the icon immediately beside the centered clock.
@@ -85,9 +85,24 @@ on a workspace, which is then remembered.
 For a Git-managed installation, update or remove with:
 
 ```sh
-omarchy plugin update theboxer71.omnitiler
+omarchy plugin update moazbaghdadi.omnitiler-plus
+omarchy plugin remove moazbaghdadi.omnitiler-plus
+```
+
+Removing the plugin keeps your presets and remembered workspaces in
+`~/.config/omnitiler/settings.json`; delete that file to reset them.
+
+### Switching from the original OmniTiler
+
+OmniTiler+ and the original `theboxer71.omnitiler` must not run together: they
+share the `omnitiler` IPC target and the settings file. Remove the original
+first; your presets and workspaces carry over:
+
+```sh
 omarchy plugin remove theboxer71.omnitiler
 ```
+
+The local installer below does this for you.
 
 ### Local development installation
 
@@ -100,10 +115,12 @@ python3 manage.py install
 ```
 
 This validates and copies the plugin into
-`~/.config/omarchy/plugins/theboxer71.omnitiler/`, then enables its bar widget
+`~/.config/omarchy/plugins/moazbaghdadi.omnitiler-plus/`, then enables its bar widget
 immediately after the clock. It backs up `shell.json` under
 `~/.local/state/omnitiler/backups/` and leaves the centered clock anchor intact.
-Run the same command to update a local installation.
+Run the same command to update a local installation. If the original
+`theboxer71.omnitiler` is installed, it restores its windows, removes it, and
+keeps the remembered workspaces.
 
 Before replacing files, the installer restores every tiled window with IPC
 `release`, which keeps the remembered workspaces (with an older installed copy
@@ -244,8 +261,7 @@ JSON on stdin/stdout. Standard input EOF or SIGTERM requests cleanup. The
 helper listens to Hyprland's event socket and reconciles once per second while
 active, including recovery from missed events. It performs no network calls.
 
-Historical upstream live checks (not yet adapted to default stacking; see
-[verification](docs/VERIFICATION.md)). They temporarily open/close demonstration
+Historical upstream live checks (not yet adapted to default stacking). They temporarily open/close demonstration
 windows and some also change shell state, so do not use them as the fork's
 acceptance suite:
 
@@ -257,10 +273,9 @@ python3 tests/live_hotkeys.py --run
 
 The lifecycle check also temporarily switches themes, tests helper recovery,
 and removes/reinstalls the local plugin. It restores the original theme,
-background, workspace, and focus when finished. See the
-[light-theme preview](docs/preview-light.png) for the empty-side-column state.
+background, workspace, and focus when finished. Screenshots from these checks
+go to the ignored `test-results/` folder.
 The keyboard check uses a disposable virtual input device and requires
 existing write access to `/dev/uinput`; it does not change device permissions.
 
-See [marketplace material](docs/MARKETPLACE.md), [verification](docs/VERIFICATION.md),
-and [changelog](CHANGELOG.md). Licensed under MIT.
+See [marketplace material](docs/MARKETPLACE.md) and [changelog](CHANGELOG.md). Licensed under MIT.

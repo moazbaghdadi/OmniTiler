@@ -6,7 +6,7 @@ import "TextSafety.js" as TextSafety
 
 BarWidget {
     id: root
-    moduleName: "theboxer71.omnitiler"
+    moduleName: "moazbaghdadi.omnitiler-plus"
     property var service: null
     implicitWidth: button.implicitWidth
     implicitHeight: barSize

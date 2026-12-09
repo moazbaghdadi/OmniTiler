@@ -10,10 +10,13 @@ import subprocess
 import tempfile
 import time
 
-ID = "theboxer71.omnitiler"
+ID = "moazbaghdadi.omnitiler-plus"
+# The original plugin's ID, which this fork used before it was renamed.
+LEGACY_ID = "theboxer71.omnitiler"
 SOURCE = Path(__file__).resolve().parent
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "omarchy"
 TARGET = CONFIG / "plugins" / ID
+LEGACY_TARGET = CONFIG / "plugins" / LEGACY_ID
 
 
 def run(*args, check=True, timeout=20):
@@ -89,12 +92,36 @@ def owned_target():
         raise RuntimeError("Installation path belongs to another plugin")
 
 
+def remove_legacy():
+    """Replace an OmniTiler installed under the original ID.
+
+    Both share the IPC target and settings, so they must never run together.
+    Its windows are restored first and the remembered workspaces carry over.
+    """
+    if LEGACY_TARGET.is_symlink() or not LEGACY_TARGET.is_dir():
+        return None
+    try:
+        if json.loads((LEGACY_TARGET / "manifest.json").read_text())["id"] != LEGACY_ID:
+            return None
+    except (OSError, ValueError, KeyError):
+        return None
+    enabled = stop()
+    run("omarchy", "plugin", "disable", LEGACY_ID, check=False)
+    remember(enabled)
+    run("omarchy", "plugin", "remove", LEGACY_ID, "--yes", check=False)
+    if LEGACY_TARGET.exists():
+        shutil.rmtree(LEGACY_TARGET)
+    print("Replaced the OmniTiler installation", LEGACY_ID)
+    return enabled
+
+
 def install():
     if SOURCE == TARGET:
         raise RuntimeError("Run the installer from the source repository")
     run("omarchy", "plugin", "validate", str(SOURCE))
     owned_target()
     backup()
+    remove_legacy()
     enabled = None
     if TARGET.exists():
         enabled = stop()
@@ -121,7 +148,7 @@ def install():
     # Python helper runs, but old widget handlers and IPC methods remain live.
     # Restart only after the enabled bar entry has been persisted.
     run("omarchy", "restart", "shell", timeout=60)
-    print("Installed OmniTiler beside the clock. Remembered workspaces are re-tiled.")
+    print("Installed OmniTiler+ beside the clock. Remembered workspaces are re-tiled.")
 
 
 def remove():

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 — 2026-12-09
+
+- Publish as OmniTiler+ with its own plugin ID, `moazbaghdadi.omnitiler-plus`,
+  so it can be installed and listed separately from the original OmniTiler.
+  `manage.py install` replaces an installation under the original ID and keeps
+  its presets and remembered workspaces.
+- Replace the original plugin's preview images with OmniTiler+ screenshots;
+  live checks now save their screenshots to the ignored `test-results/`.
+- Make the selected preset's label readable: Omarchy 4.6 draws a translucent
+  selected fill, so the label now uses the theme's selected-state color.
+
 ## 0.3.1 — fork, unreleased
 
 - Support Hyprland 0.57 (Omarchy 4.6). Special workspaces no longer carry an
