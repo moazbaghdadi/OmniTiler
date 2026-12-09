@@ -2,6 +2,12 @@
 -- Config reload discards this state; the controller reinstalls it after reload.
 if not _G.__omnitiler_hotkeys then
   local state = { windows = {}, bindings = {} }
+  -- stable_id is a string on Hyprland 0.57+ and a number (hex in JSON) before.
+  local function stable(window)
+    local id = window.stable_id
+    if type(id) == "number" then return string.format("%x", id) end
+    return string.lower(tostring(id))
+  end
   _G.__omnitiler_hotkeys = state
 
   for _, entry in ipairs({
@@ -15,9 +21,9 @@ if not _G.__omnitiler_hotkeys then
       local window = hl.get_active_window()
       local workspace = window and window.workspace
       if window and workspace and window.fullscreen == 0
-          and state.windows[window.stable_id] == workspace.id then
+          and state.windows[stable(window)] == workspace.id then
         hl.dispatch(hl.dsp.event("omnitiler:move," .. entry.direction .. ","
-          .. window.address .. "," .. string.format("%x", window.stable_id)))
+          .. window.address .. "," .. stable(window)))
       else
         hl.dispatch(hl.dsp.window.swap({ direction = entry.direction }))
       end

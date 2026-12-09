@@ -20,20 +20,54 @@ def run(*args, check=True, timeout=20):
     return subprocess.run(args, check=check, text=True, capture_output=True, timeout=timeout)
 
 
-def stop():
-    result = run("omarchy-shell", "omnitiler", "deactivate", check=False)
-    if result.returncode:
+SETTINGS = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "omnitiler/settings.json"
+
+
+def status():
+    result = run("omarchy-shell", "omnitiler", "status", check=False)
+    try:
+        return json.loads(result.stdout) if not result.returncode else None
+    except json.JSONDecodeError:
+        return None
+
+
+def remembered():
+    try:
+        return json.loads(SETTINGS.read_text()).get("enabled")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def remember(enabled):
+    """Put back workspaces a legacy deactivate forgot; the helper is stopped now."""
+    if enabled is None or remembered() == enabled:
         return
+    data = json.loads(SETTINGS.read_text())
+    data["enabled"] = enabled
+    SETTINGS.write_text(json.dumps(data, indent=2))
+
+
+def stop():
+    """Restore every window before files change; return workspaces to remember.
+
+    `release` keeps the remembered workspaces. Installations older than it only
+    offer `deactivate`, which forgets them, so they are put back afterwards.
+    """
+    before = status()
+    if before is None:
+        return None
+    enabled = None
+    if run("omarchy-shell", "omnitiler", "release", check=False).returncode:
+        enabled = remembered()
+        if run("omarchy-shell", "omnitiler", "deactivate", check=False).returncode:
+            return enabled
     for _ in range(40):
-        status = run("omarchy-shell", "omnitiler", "status", check=False)
-        try:
-            state = json.loads(status.stdout)
-            if not state["active"]:
-                if state.get("error"):
-                    raise RuntimeError(state["error"])
-                return
-        except json.JSONDecodeError:
-            pass
+        state = status()
+        if state and not state["active"]:
+            # An error the helper already reported is not a failed stop.
+            if state.get("error") and state["error"] != before.get("error"):
+                raise RuntimeError(state["error"])
+            return enabled
         time.sleep(0.1)
     raise RuntimeError("OmniTiler did not stop; refusing to remove its recovery code")
 
@@ -61,9 +95,11 @@ def install():
     run("omarchy", "plugin", "validate", str(SOURCE))
     owned_target()
     backup()
+    enabled = None
     if TARGET.exists():
-        stop()
+        enabled = stop()
         run("omarchy", "plugin", "disable", ID)
+        remember(enabled)
     TARGET.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="omnitiler-install-", dir=CONFIG) as directory:
         staged = Path(directory) / ID
@@ -94,8 +130,9 @@ def remove():
         print("OmniTiler is not installed")
         return
     backup()
-    stop()
+    remember_after = stop()
     run("omarchy", "plugin", "disable", ID)
+    remember(remember_after)
     shutil.rmtree(TARGET)
     run("omarchy-shell", "shell", "rescanPlugins")
     print("Removed OmniTiler. Other plugins and settings were preserved.")

@@ -58,8 +58,8 @@ moves the workspaces to another monitor, then re-tiles them.
 
 ## Requirements
 
-- Omarchy 4 with the Quickshell-based Omarchy shell (tested on 4.0.4).
-- Hyprland with Lua dispatch and stable window IDs (tested on 0.56.2).
+- Omarchy 4 with the Quickshell-based Omarchy shell (tested on 4.0.4 and 4.6.0).
+- Hyprland with Lua dispatch and stable window IDs (tested on 0.56.2 and 0.57.2).
 - Python 3.10+; only its standard library is used.
 - The built-in Omarchy bar, which supplies the plugin's service access.
 
@@ -105,9 +105,12 @@ immediately after the clock. It backs up `shell.json` under
 `~/.local/state/omnitiler/backups/` and leaves the centered clock anchor intact.
 Run the same command to update a local installation.
 
-The installer restarts the Omarchy shell after enabling the plugin so updated
-QML click handlers and IPC methods take effect. The bar briefly disappears and
-remembered workspaces are re-tiled. A plugin rescan alone can leave the old QML interface cached
+Before replacing files, the installer restores every tiled window with IPC
+`release`, which keeps the remembered workspaces (with an older installed copy
+it uses `deactivate` and writes the remembered list back). It then restarts the
+Omarchy shell after enabling the plugin so updated QML click handlers and IPC
+methods take effect. The bar briefly disappears and remembered workspaces are
+re-tiled. A plugin rescan alone can leave the old QML interface cached
 while the new Python helper is already running. If an earlier installation has
 working tiling but missing right/middle-click actions, run `omarchy restart shell`
 once.
@@ -124,6 +127,8 @@ the latter installs a copy and is updated by rerunning `manage.py install`.
   and any placement error.
 - **IPC `deactivate`:** restore all managed workspaces, forget the remembered
   ones, and stop automatic activation.
+- **IPC `release`:** restore all managed windows but keep the remembered
+  workspaces; nothing is re-tiled until you click the icon or the shell restarts.
 
 ### Omarchy keyboard shortcuts
 

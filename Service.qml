@@ -37,6 +37,7 @@ Item {
     }
     function activate() { return send("activate") }
     function deactivate() { return send("deactivate") }
+    function release() { return send("release") }
     function toggle() { return send("toggle") }
     function preset() { return send("preset") }
     function toggleAuto() { return send("auto") }
@@ -82,6 +83,7 @@ Item {
         target: "omnitiler"
         function activate(): string { return root.activate() }
         function deactivate(): string { return root.deactivate() }
+        function release(): string { return root.release() }
         function toggle(): string { return root.toggle() }
         function preset(): string { return root.preset() }
         function ratios(left: real, center: real, right: real): string {

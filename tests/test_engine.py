@@ -6,7 +6,7 @@ import unittest
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from engine import Controller, Hyprland, Journal, NoMonitor, css_gaps, geometry, identity
+from engine import Controller, Hyprland, Journal, NoMonitor, css_gaps, geometry, identity, workspace_id
 from settings import Settings
 
 
@@ -52,7 +52,7 @@ class FakeHypr:
 
     def snapshot(self):
         names = {m["id"]: m["name"] for m in self.monitors}
-        assignments = {c["workspace"]["id"]: names.get(c["monitor"], "DP-2") for c in self.clients}
+        assignments = {workspace_id(c["workspace"]): names.get(c["monitor"], "DP-2") for c in self.clients}
         # extra_workspaces override client-derived assignments with the same ID.
         assignments.update({w["id"]: w["monitor"] for w in self.extra_workspaces})
         workspaces = [{"id": n, "monitor": name} for n, name in assignments.items()]
@@ -170,6 +170,32 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(sorted(self.c.workspaces), [1, 5, 6])
         self.assertEqual(self.c.records[identity(self.hypr.clients[-1])]["slot"], "center")
         self.assertFalse(self.hypr.clients[0]["floating"])
+
+    def test_hyprland_057_special_workspace_without_id(self):
+        # Hyprland 0.57 omits "id" for special workspaces in clients/monitors.
+        special = {"address": "special:qconsole", "type": "special", "name": "special:qconsole"}
+        self.hypr.clients = [dict(window(9), workspace=dict(special))]
+        self.hypr.monitors[0]["specialWorkspace"] = {"address": "", "type": "", "name": ""}
+        self.c.activate()
+        self.hypr.clients.append(window(1))
+        self.tick()
+        self.assertEqual([r["slot"] for r in self.c.records.values()], ["center"])
+        self.assertEqual(self.c.error, "")
+        self.hypr.monitors[0]["specialWorkspace"] = dict(special)
+        self.assertEqual(self.c.current_workspace(), (None, None))
+
+    def test_release_restores_windows_but_keeps_remembered_workspaces(self):
+        self.hypr.clients = [window(1), window(2)]
+        self.c.activate()
+        self.assertEqual(self.c.settings.enabled, {1})
+        self.c.command({"command": "release"})
+        self.assertFalse(self.c.active)
+        self.assertFalse(any(c["floating"] for c in self.hypr.clients))
+        self.assertEqual(self.c.settings.enabled, {1})
+        self.tick()  # Held: remembered workspaces are not re-tiled.
+        self.assertFalse(self.c.active)
+        self.c.command({"command": "toggle"})
+        self.assertTrue(self.c.active)
 
     def test_exclusions_and_unmanaged_workspace(self):
         self.hypr.clients = [window(n) for n in range(1, 6)]
@@ -387,12 +413,28 @@ class DispatchGuardTests(unittest.TestCase):
         hypr.request = lambda command: (hypr.sent.append(command), reply)[1]
         return hypr
 
+    def test_dispatch_guard_compares_normalized_stable_id_string(self):
+        # Hyprland 0.57 exposes stable_id as a string in Lua, equal to JSON.
+        hypr = self.backend("ok")
+        hypr.float(dict(window(1), stableId="18000006"), False)
+        self.assertIn('(w) == "18000006"', hypr.sent[0])
+        self.assertIn('type(s) == "number"', hypr.sent[0])
+
     def test_window_dispatch_checks_live_monitor_in_compositor(self):
         hypr = self.backend("ok")
         hypr.float(window(1), False)
         code = hypr.sent[0]
         self.assertIn("hl.get_monitors()", code)
         self.assertLess(code.index("omnitiler:no-monitor"), code.index("hl.dsp.window.float"))
+
+    def test_managed_windows_are_tagged_to_hide_titlebars(self):
+        hypr = self.backend("ok")
+        hypr.place(window(1), (10, 38, 500, 900))
+        code = hypr.sent[0]
+        self.assertIn('["hyprbars:no_bar"] = true', code)
+        self.assertLess(code.index('tag="+omnitiler"'), code.index("hl.dsp.window.float"))
+        hypr.float(window(1), False)
+        self.assertLess(hypr.sent[1].index('tag="-omnitiler"'), hypr.sent[1].index("hl.dsp.window.float"))
 
     def test_no_monitor_reply_raises(self):
         hypr = self.backend('error: [string "local w = ..."]:1: omnitiler:no-monitor')

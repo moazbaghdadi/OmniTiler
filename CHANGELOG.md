@@ -2,6 +2,18 @@
 
 ## 0.3.1 — fork, unreleased
 
+- Support Hyprland 0.57 (Omarchy 4.6). Special workspaces no longer carry an
+  `id` in Hyprland's JSON, which made every tick fail with `'id'`, and Lua's
+  `stable_id` is now a string, so window placement and the column hotkeys were
+  silently skipped. Both forms are handled; Hyprland 0.56 still works.
+- Hide Omarchy 4.6's floating-window titlebars on tiled windows. OmniTiler
+  floats windows to place them, so each one got a titlebar drawn above its
+  slot, under the Omarchy bar. Managed windows are tagged `omnitiler`, and a
+  window rule turns their titlebar off; released windows lose the tag.
+- `manage.py install` no longer forgets remembered workspaces: it stops the
+  helper with the new IPC `release`, which restores windows but keeps them.
+  It also no longer refuses to install over a helper that was already
+  reporting an error before the stop.
 - Keep workspaces enabled when their monitor sleeps or disconnects: suspend
   them and resume once the monitor returns. Previously, HDMI monitors that
   hotplug-disconnect while asleep came back with tiling turned off.

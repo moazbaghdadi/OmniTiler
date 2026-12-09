@@ -32,13 +32,51 @@ class NoMonitor(RuntimeError):
 SPATIAL_SLOTS = ("left", "center", "right")
 
 
+# Normalize a Lua window's stable_id to the lowercase string Hyprland's JSON uses.
+LUA_STABLE = ('(function(w) local s = w.stable_id; '
+              'if type(s) == "number" then return string.format("%x", s) end; '
+              'return string.lower(tostring(s)) end)')
+
+
+# Omarchy 4.6 gives every floating window a titlebar (hyprbars, through its
+# omarchy-titlebar rule tag). OmniTiler floats windows only to place them, and a
+# titlebar is drawn above the slot, under the Omarchy bar. Managed windows carry
+# MANAGED_TAG, which a rule exempts from titlebars. A config reload drops both
+# the rule and the Lua global, so the next placement registers it again; pcall
+# keeps placement working when the titlebar plugin is not loaded.
+MANAGED_TAG = "omnitiler"
+NO_TITLEBAR_RULE = (
+    'if not _G.__omnitiler_titlebar_rule then _G.__omnitiler_titlebar_rule = true; '
+    'pcall(hl.window_rule, {name = "omnitiler-no-titlebar", match = {tag = "' + MANAGED_TAG + '"}, '
+    '["hyprbars:no_bar"] = true}) end; ')
+
+
 def identity(client):
     return (client["address"], str(client["stableId"]), client["pid"])
 
 
+def workspace_id(w):
+    """Hyprland 0.57 omits "id" for special workspaces; treat those as negative."""
+    if not w:
+        return 0
+    if "id" in w:
+        return w["id"]
+    if w.get("type") == "special" or str(w.get("name", "")).startswith("special:"):
+        return -1
+    try:
+        return int(w.get("address", 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def special_shown(monitor):
+    special = monitor.get("specialWorkspace") or {}
+    return bool(special.get("id", 0) or special.get("name"))
+
+
 def eligible(c):
     return (c.get("mapped", False) and not c.get("hidden", False)
-            and c.get("acceptsInput", True) and c["workspace"]["id"] > 0
+            and c.get("acceptsInput", True) and workspace_id(c["workspace"]) > 0
             and not any(c.get(k) for k in ("floating", "pinned", "grouped")))
 
 
@@ -112,9 +150,9 @@ class Hyprland:
         self.hotkey_map = None
 
     def sync_hotkeys(self, records):
-        mapping = sorted((int(r["identity"][1], 16), r["workspace"]) for r in records)
+        mapping = sorted((r["identity"][1].lower(), r["workspace"]) for r in records)
         if mapping != self.hotkey_map:
-            values = ",".join(f"[{stable}]={workspace}" for stable, workspace in mapping)
+            values = ",".join(f'["{stable}"]={workspace}' for stable, workspace in mapping)
             self.dispatch("if _G.__omnitiler_hotkeys then "
                           "_G.__omnitiler_hotkeys.windows={" + values + "} end")
             self.hotkey_map = mapping
@@ -154,7 +192,8 @@ class Hyprland:
 
     def dispatch(self, code, client=None):
         # Guard within the compositor, not just in the earlier JSON snapshot.
-        # stableId is hexadecimal in Hyprland JSON; Lua stable_id is numeric.
+        # JSON stableId is a string. Lua's stable_id is the same string on
+        # Hyprland 0.57+, and a number printed as hex in JSON on 0.56.
         if client:
             addr, stable, pid = identity(client)
             if not re.fullmatch(r"0x[0-9a-fA-F]+", addr) or not re.fullmatch(r"[0-9a-fA-F]+", stable):
@@ -162,7 +201,7 @@ class Hyprland:
             # Check the output inside the compositor, in the same call: outputs
             # can vanish between the JSON snapshot and this dispatch.
             code = (f'local w = hl.get_window("address:{addr}"); '
-                    f'if w and w.stable_id == tonumber("{stable}", 16) and w.pid == {int(pid)} then '
+                    f'if w and {LUA_STABLE}(w) == "{stable.lower()}" and w.pid == {int(pid)} then '
                     'local m = w.monitor; local live = false; '
                     'if m and m.name ~= "FALLBACK" then '
                     'for _, o in ipairs(hl.get_monitors()) do '
@@ -177,11 +216,15 @@ class Hyprland:
 
     def float(self, c, enabled):
         action = "on" if enabled else "off"
-        self.dispatch(f'hl.dispatch(hl.dsp.window.float({{window=w, action="{action}"}}))', c)
+        # Releasing a window gives it back its titlebar if it stays floating.
+        untag = '' if enabled else f'hl.dispatch(hl.dsp.window.tag({{window=w, tag="-{MANAGED_TAG}"}})); '
+        self.dispatch(untag + f'hl.dispatch(hl.dsp.window.float({{window=w, action="{action}"}}))', c)
 
     def place(self, c, rect):
         x, y, width, height = rect
         self.dispatch(
+            NO_TITLEBAR_RULE
+            + f'hl.dispatch(hl.dsp.window.tag({{window=w, tag="+{MANAGED_TAG}"}})); '
             'hl.dispatch(hl.dsp.window.float({window=w, action="on"})); '
             f'hl.dispatch(hl.dsp.window.resize({{window=w, x={width}, y={height}, relative=false}})); '
             f'hl.dispatch(hl.dsp.window.move({{window=w, x={x}, y={y}, relative=false}}))', c)
@@ -246,6 +289,9 @@ class Controller:
         # Released windows whose restore must wait for a live monitor; kept in
         # the journal so a replacement controller can finish the job.
         self.deferred = {}
+        # Set by the release command (used by the installer): every window is
+        # restored and nothing is re-tiled until a user command or restart.
+        self.held = False
         self.restore_journal()
 
     def persist(self):
@@ -297,9 +343,9 @@ class Controller:
     def current_workspace(self, snap=None):
         snap = snap or self.hypr.snapshot()
         monitor = next((m for m in snap["monitors"] if m.get("focused")), None)
-        if not monitor or monitor.get("specialWorkspace", {}).get("id", 0):
+        if not monitor or special_shown(monitor):
             return None, None
-        ws = monitor["activeWorkspace"]["id"]
+        ws = workspace_id(monitor["activeWorkspace"])
         if ws <= 0 or monitor["activeWorkspace"].get("name", str(ws)) != str(ws):
             return None, None
         return monitor, ws
@@ -310,7 +356,7 @@ class Controller:
         monitor, ws = self.current_workspace(snap)
         focus = True
         if workspace is not None and workspace != ws:
-            name = next((w["monitor"] for w in snap["workspaces"] if w["id"] == workspace), None)
+            name = next((w["monitor"] for w in snap["workspaces"] if workspace_id(w) == workspace), None)
             monitor = next((m for m in snap["monitors"] if m["name"] == name), None)
             if monitor is None:
                 return  # Not on a live monitor yet; retried on a later tick.
@@ -336,12 +382,12 @@ class Controller:
         self.auto_running = self.settings.auto
         if not self.active:
             self.seen = {identity(c) for c in snap["clients"]}
-            self.locations = {identity(c): (c["monitor"], c["workspace"]["id"])
+            self.locations = {identity(c): (c["monitor"], workspace_id(c["workspace"]))
                               for c in snap["clients"]}
         self.active, self.error = True, ""
         self.settings.remember([ws])
         candidates = sorted((c for c in snap["clients"] if eligible(c)
-                             and c["workspace"]["id"] == ws and c["monitor"] == monitor["id"]),
+                             and workspace_id(c["workspace"]) == ws and c["monitor"] == monitor["id"]),
                             key=lambda c: (c.get("focusHistoryID", 999999) < 0,
                                            c.get("focusHistoryID", 999999), c["address"]))
         target = ws
@@ -376,8 +422,14 @@ class Controller:
         if name != "status":
             self.error = ""
         _, ws = self.current_workspace()
+        if name in {"activate", "toggle", "auto"}:
+            self.held = False
         if name == "deactivate":
             self.deactivate(forget=True)
+        elif name == "release":
+            # Like shutdown: restore windows but keep the remembered workspaces.
+            self.deactivate()
+            self.held = True
         elif name == "activate":
             self.activate()
         elif name == "toggle":
@@ -471,8 +523,8 @@ class Controller:
     def next_empty(self, workspace):
         snap = self.hypr.snapshot()
         monitor = self.workspace_monitors[workspace]
-        occupied = {c["workspace"]["id"] for c in snap["clients"] if c.get("mapped")}
-        other = {w["id"] for w in snap["workspaces"] if w["monitor"] != monitor}
+        occupied = {workspace_id(c["workspace"]) for c in snap["clients"] if c.get("mapped")}
+        other = {workspace_id(w) for w in snap["workspaces"] if w["monitor"] != monitor}
         # Respect concrete numeric workspace-to-monitor rules, even when empty.
         for rule in self.hypr.rules():
             name = str(rule.get("workspaceString", ""))
@@ -511,7 +563,7 @@ class Controller:
         # Journal BEFORE mutating any window: crash recovery also covers partial work.
         self.persist()
         try:
-            moved = c["workspace"]["id"] != workspace
+            moved = workspace_id(c["workspace"]) != workspace
             if moved:
                 self.hypr.move(c, workspace, self.workspace_monitors[workspace])
             if not c.get("fullscreen"):
@@ -597,7 +649,7 @@ class Controller:
     def restore_remembered(self, snap, current):
         """Re-activate remembered workspaces once they exist on a live monitor."""
         live = {m["name"] for m in snap["monitors"]}
-        existing = {w["id"] for w in snap["workspaces"] if w["monitor"] in live}
+        existing = {workspace_id(w) for w in snap["workspaces"] if w["monitor"] in live}
         changed = False
         for ws in sorted(self.settings.enabled):
             if (ws in self.workspaces or ws in self.excluded_workspaces
@@ -619,6 +671,8 @@ class Controller:
             return
         if self.deferred:
             self.retry_deferred(snap)
+        if self.held:
+            return
         _, current = self.current_workspace(snap)
         if (self.auto_running and current is not None and current not in self.workspaces
                 and current not in self.excluded_workspaces):
@@ -629,11 +683,11 @@ class Controller:
         if not self.active:
             return
         monitors = {m["name"]: m for m in snap["monitors"]}
-        visible = {m["activeWorkspace"]["id"] for m in monitors.values()
-                   if not m.get("specialWorkspace", {}).get("id", 0)}
+        visible = {workspace_id(m["activeWorkspace"]) for m in monitors.values()
+                   if not special_shown(m)}
         self.row_spacing = self.hypr.row_gap()
         for ws in list(self.workspaces):
-            assigned = next((w["monitor"] for w in snap["workspaces"] if w["id"] == ws),
+            assigned = next((w["monitor"] for w in snap["workspaces"] if workspace_id(w) == ws),
                             self.workspace_monitors[ws])
             if assigned not in monitors:
                 # Its monitor slept or was unplugged and the workspace has not
@@ -653,7 +707,7 @@ class Controller:
                 del self.records[key]
                 self.persist()
                 continue
-            ws = c["workspace"]["id"]
+            ws = workspace_id(c["workspace"])
             if (ws not in self.workspaces
                     or c.get("pinned") or c.get("grouped")):
                 self.release(c)
@@ -711,20 +765,20 @@ class Controller:
         order = {address: i for i, address in enumerate(self.pending_opens)}
         new = [c for k, c in clients.items() if k not in self.seen or
                (k not in self.records and self.locations.get(k) !=
-                (c["monitor"], c["workspace"]["id"]))]
+                (c["monitor"], workspace_id(c["workspace"])))]
         new.sort(key=lambda c: (order.get(c["address"], len(order)), int(str(c["stableId"]), 16)))
         self.pending_opens.clear()
         destinations = {}
         for c in new:
-            if (eligible(c) and c["workspace"]["id"] in self.workspaces
-                    and c["workspace"]["id"] not in self.suspended
-                    and c["monitor"] == monitors[self.workspace_monitors[c["workspace"]["id"]]]["id"]):
-                source = c["workspace"]["id"]
+            if (eligible(c) and workspace_id(c["workspace"]) in self.workspaces
+                    and workspace_id(c["workspace"]) not in self.suspended
+                    and c["monitor"] == monitors[self.workspace_monitors[workspace_id(c["workspace"])]]["id"]):
+                source = workspace_id(c["workspace"])
                 follow = (identity(c) not in self.seen or
                           self.hypr.query("activewindow").get("address") == c["address"])
                 destinations[source] = self.admit(c, destinations.get(source, source), follow=follow)
         self.seen = set(clients)
-        self.locations = {k: (c["monitor"], c["workspace"]["id"]) for k, c in clients.items()}
+        self.locations = {k: (c["monitor"], workspace_id(c["workspace"])) for k, c in clients.items()}
 
 
 def event_reader(backend, incoming, stop):
