@@ -1,4 +1,8 @@
-# Prepared marketplace listing
+# Marketplace listing
+
+**Listing:** https://omarchyplugins.com/plugin.html?id=moazbaghdadi.omnitiler-plus
+(published 2026-12-09 from 0.4.2, maintainer-reviewed;
+[submission](https://github.com/omacom/omarchy-plugin-marketplace/issues/17682))
 
 **Name:** OmniTiler+ — Ultrawide Window Tiler for Omarchy
 

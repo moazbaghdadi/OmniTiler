@@ -7,6 +7,8 @@ stacked columns, monitor sleep handling, and support for Omarchy 4.6 /
 Hyprland 0.57. It is published as its own plugin, `moazbaghdadi.omnitiler-plus`,
 and is not affiliated with the original.
 
+Listed on [omarchyplugins.com](https://omarchyplugins.com/plugin.html?id=moazbaghdadi.omnitiler-plus).
+
 ![OmniTiler+ with three tiled windows and the column layouts panel](preview.png)
 
 ## How it works
@@ -73,6 +75,8 @@ This is an **Omarchy shell plugin**, not a compiled Hyprland extension. It
 does not edit Hyprland configuration or require root access.
 
 ## Install
+
+Install it from its [marketplace listing](https://omarchyplugins.com/plugin.html?id=moazbaghdadi.omnitiler-plus), or from the command line:
 
 ```sh
 omarchy plugin add https://github.com/moazbaghdadi/OmniTiler-Plus --enable
