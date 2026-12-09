@@ -154,7 +154,13 @@ FocusScope {
                                     width: parent.width
                                     horizontalAlignment: Text.AlignHCenter
                                     text: root.label(presetRow.modelData.ratios)
-                                    color: applyButton.selected ? Commons.Color.background : Commons.Color.foreground
+                                    // Match the button's own selected text. Omarchy 4.6 draws a
+                                    // translucent selected fill, so the background color is unreadable.
+                                    color: !applyButton.selected ? Commons.Color.foreground
+                                        : typeof Commons.Style.selectedStateColor === "function"
+                                            ? Commons.Style.selectedStateColor(applyButton.foreground, applyButton.accent)
+                                            : Commons.Color.background
+                                    font.bold: applyButton.selected
                                 }
                             }
                         }
