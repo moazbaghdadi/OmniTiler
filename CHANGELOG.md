@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.2 — 2026-12-09
+
+- Treat an unreadable state as unknown, not stopped. When `omarchy-shell
+  omnitiler status` fails or returns something that is not a state,
+  `manage.py install` and `remove` continue only if `omarchy plugin list`
+  confirms the plugin is disabled; otherwise they stop before disabling or
+  removing anything.
+
 ## 0.4.1 — 2026-12-09
 
 - Keep the original OmniTiler installed unless it really stopped and

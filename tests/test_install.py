@@ -39,7 +39,7 @@ class InstallTests(unittest.TestCase):
                                 LEGACY_TARGET=config / "plugins" / manage.LEGACY_ID), \
                     patch.object(manage, "run", side_effect=run), \
                     patch.object(manage, "backup"), \
-                    patch.object(manage, "stop", side_effect=lambda: actions.append(("stop",))), \
+                    patch.object(manage, "stop", side_effect=lambda _id: actions.append(("stop",))), \
                     contextlib.redirect_stdout(io.StringIO()):
                 manage.install()
             self.assertLess(actions.index(("stop",)),
@@ -57,7 +57,17 @@ class StopTests(unittest.TestCase):
         def run(*args, **kwargs):
             calls.append(args[2])
             if args[2] == "status":
-                return Result(0, json.dumps(next(statuses)))
+                reply = next(statuses)
+                if reply is None:  # IPC failed, e.g. no shell or no such target.
+                    return Result(1, "")
+                return Result(0, reply if isinstance(reply, str) else json.dumps(reply))
+            if args[2] == "list":
+                listed = replies.get("list", [])
+                if listed is None:
+                    return Result(1, "")
+                if isinstance(listed, str):
+                    return Result(0, listed)
+                return Result(0, json.dumps([{"id": i, "enabled": on} for i, on in listed]))
             return Result(replies.get(args[2], 0), "")
 
         with tempfile.TemporaryDirectory() as directory:
@@ -66,7 +76,7 @@ class StopTests(unittest.TestCase):
             with patch.object(manage, "SETTINGS", settings), \
                     patch.object(manage, "run", side_effect=run), \
                     patch.object(manage.time, "sleep"):
-                enabled = manage.stop()
+                enabled = manage.stop(manage.LEGACY_ID)
                 settings.write_text(json.dumps({"enabled": []}))  # Legacy deactivate forgot them.
                 manage.remember(enabled)
                 return calls, json.loads(settings.read_text())["enabled"]
@@ -93,6 +103,23 @@ class StopTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.stop({"release": 1, "deactivate": 1, "status": [{"active": True, "error": ""}]})
 
+    def test_unreadable_status_blocks_removal_unless_confirmed_disabled(self):
+        enabled = [(manage.LEGACY_ID, True)]
+        for replies in ({"status": [None], "list": enabled},
+                        {"status": ["Function not found."], "list": enabled},
+                        {"status": ['["not", "a", "state"]'], "list": enabled},
+                        {"status": [None], "list": None},
+                        {"status": [None], "list": "not json"}):
+            with self.subTest(replies=replies), self.assertRaises(RuntimeError):
+                self.stop(replies)
+
+    def test_unreadable_status_of_disabled_plugin_is_stopped(self):
+        for listed in ([(manage.LEGACY_ID, False)], [("someone.else", True)]):
+            with self.subTest(listed=listed):
+                calls, _ = self.stop({"status": [None], "list": listed})
+                self.assertNotIn("release", calls)
+                self.assertNotIn("deactivate", calls)
+
 
 class Result:
     def __init__(self, returncode, stdout):
@@ -112,7 +139,7 @@ class LegacyTests(unittest.TestCase):
             return Result(codes.get(args[2], 0), "")
 
         with patch.object(manage, "LEGACY_TARGET", legacy), \
-                patch.object(manage, "stop", side_effect=lambda: actions.append("stop") or [3]), \
+                patch.object(manage, "stop", side_effect=lambda _id: actions.append("stop") or [3]), \
                 patch.object(manage, "remember", side_effect=lambda e: actions.append(("remember", e))), \
                 patch.object(manage, "run", side_effect=run), \
                 contextlib.redirect_stdout(io.StringIO()):

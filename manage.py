@@ -27,10 +27,26 @@ SETTINGS = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "o
 
 
 def status():
+    """The running service's state, or None when it cannot be read."""
     result = run("omarchy-shell", "omnitiler", "status", check=False)
+    if result.returncode:
+        return None
     try:
-        return json.loads(result.stdout) if not result.returncode else None
+        state = json.loads(result.stdout)
     except json.JSONDecodeError:
+        return None
+    return state if isinstance(state, dict) and "active" in state else None
+
+
+def enabled_in_shell(plugin_id):
+    """Whether Omarchy has the plugin enabled; None when that cannot be told."""
+    result = run("omarchy", "plugin", "list", "--json", check=False)
+    if result.returncode:
+        return None
+    try:
+        plugins = json.loads(result.stdout)
+        return next((bool(p["enabled"]) for p in plugins if p["id"] == plugin_id), False)
+    except (ValueError, TypeError, KeyError):
         return None
 
 
@@ -50,15 +66,21 @@ def remember(enabled):
     SETTINGS.write_text(json.dumps(data, indent=2))
 
 
-def stop():
+def stop(plugin_id):
     """Restore every window before files change; return workspaces to remember.
 
     `release` keeps the remembered workspaces. Installations older than it only
     offer `deactivate`, which forgets them, so they are put back afterwards.
+    An unreadable status counts as stopped only when Omarchy confirms the
+    plugin is disabled: otherwise it may still manage windows.
     """
     before = status()
     if before is None:
-        return None
+        if enabled_in_shell(plugin_id) is False:
+            return None
+        raise RuntimeError(f"Could not read the state of {plugin_id}, which may still manage "
+                           "windows; refusing to remove its recovery code. Start the Omarchy "
+                           "shell (or disable the plugin) and retry.")
     enabled = None
     if run("omarchy-shell", "omnitiler", "release", check=False).returncode:
         enabled = remembered()
@@ -108,7 +130,7 @@ def remove_legacy():
             return None
     except (OSError, ValueError, KeyError):
         return None
-    enabled = stop()
+    enabled = stop(LEGACY_ID)
     disabled = run("omarchy", "plugin", "disable", LEGACY_ID, check=False)
     remember(enabled)
     if disabled.returncode:
@@ -131,7 +153,7 @@ def install():
     remove_legacy()
     enabled = None
     if TARGET.exists():
-        enabled = stop()
+        enabled = stop(ID)
         run("omarchy", "plugin", "disable", ID)
         remember(enabled)
     TARGET.parent.mkdir(parents=True, exist_ok=True)
@@ -164,7 +186,7 @@ def remove():
         print("OmniTiler is not installed")
         return
     backup()
-    remember_after = stop()
+    remember_after = stop(ID)
     run("omarchy", "plugin", "disable", ID)
     remember(remember_after)
     shutil.rmtree(TARGET)

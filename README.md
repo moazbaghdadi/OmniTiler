@@ -121,8 +121,9 @@ immediately after the clock. It backs up `shell.json` under
 Run the same command to update a local installation. If the original
 `theboxer71.omnitiler` is installed, it restores its windows, removes it with
 `omarchy plugin remove`, and keeps the remembered workspaces. If the original
-cannot be stopped, disabled or removed, the installer stops and leaves it
-installed, since its code is what restores the windows it manages.
+cannot be stopped, disabled or removed, or its state cannot be read while it is
+enabled, the installer stops and leaves it installed, since its code is what
+restores the windows it manages.
 
 Before replacing files, the installer restores every tiled window with IPC
 `release`, which keeps the remembered workspaces (with an older installed copy
