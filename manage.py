@@ -63,7 +63,8 @@ def stop():
     if run("omarchy-shell", "omnitiler", "release", check=False).returncode:
         enabled = remembered()
         if run("omarchy-shell", "omnitiler", "deactivate", check=False).returncode:
-            return enabled
+            raise RuntimeError("OmniTiler did not accept release or deactivate; "
+                               "refusing to remove its recovery code")
     for _ in range(40):
         state = status()
         if state and not state["active"]:
@@ -97,6 +98,8 @@ def remove_legacy():
 
     Both share the IPC target and settings, so they must never run together.
     Its windows are restored first and the remembered workspaces carry over.
+    The original is kept unless it stopped and Omarchy removed it normally:
+    its code is what restores windows it still manages.
     """
     if LEGACY_TARGET.is_symlink() or not LEGACY_TARGET.is_dir():
         return None
@@ -106,11 +109,15 @@ def remove_legacy():
     except (OSError, ValueError, KeyError):
         return None
     enabled = stop()
-    run("omarchy", "plugin", "disable", LEGACY_ID, check=False)
+    disabled = run("omarchy", "plugin", "disable", LEGACY_ID, check=False)
     remember(enabled)
-    run("omarchy", "plugin", "remove", LEGACY_ID, "--yes", check=False)
-    if LEGACY_TARGET.exists():
-        shutil.rmtree(LEGACY_TARGET)
+    if disabled.returncode:
+        raise RuntimeError(f"Could not disable {LEGACY_ID}; it was left installed. "
+                           f"Remove it with `omarchy plugin remove {LEGACY_ID}`, then retry.")
+    removed = run("omarchy", "plugin", "remove", LEGACY_ID, "--yes", check=False)
+    if removed.returncode or LEGACY_TARGET.exists():
+        raise RuntimeError(f"Could not remove {LEGACY_ID}; it was left installed and disabled. "
+                           f"Remove it with `omarchy plugin remove {LEGACY_ID}`, then retry.")
     print("Replaced the OmniTiler installation", LEGACY_ID)
     return enabled
 

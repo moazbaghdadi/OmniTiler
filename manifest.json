@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "moazbaghdadi.omnitiler-plus",
   "name": "OmniTiler+ — Ultrawide Window Tiler for Omarchy",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "author": "Moaz Baghdadi; based on OmniTiler by Fredrick Thorsen",
   "license": "MIT",
   "description": "Independent workspace layouts with adjustable column ratios, vertical stacking, optional workspace overflow, and automatic workspace activation.",

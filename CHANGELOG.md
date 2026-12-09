@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1 — 2026-12-09
+
+- Keep the original OmniTiler installed unless it really stopped and
+  `omarchy plugin remove` removed it. `manage.py install` used to delete its
+  folder even when shutdown, disable or removal failed, which could leave
+  windows managed by a service whose recovery code was gone. It now stops with
+  an error and tells you how to remove the original yourself. Thanks to
+  HANCORE-linux for the marketplace review.
+
 ## 0.4.0 — 2026-12-09
 
 - Publish as OmniTiler+ with its own plugin ID, `moazbaghdadi.omnitiler-plus`,

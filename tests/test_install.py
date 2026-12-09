@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -88,6 +89,10 @@ class StopTests(unittest.TestCase):
             self.stop({"status": [{"active": True, "error": ""},
                                   {"active": False, "error": "Placement failed"}]})
 
+    def test_refusing_both_stop_commands_blocks_removal(self):
+        with self.assertRaises(RuntimeError):
+            self.stop({"release": 1, "deactivate": 1, "status": [{"active": True, "error": ""}]})
+
 
 class Result:
     def __init__(self, returncode, stdout):
@@ -95,20 +100,56 @@ class Result:
 
 
 class LegacyTests(unittest.TestCase):
+    def replace(self, legacy, codes=None, removes=True):
+        """Run remove_legacy with `omarchy plugin` exit codes; returns (result, actions)."""
+        codes = codes or {}
+        actions = []
+
+        def run(*args, **kwargs):
+            actions.append(args[:3])
+            if args[2] == "remove" and removes and not codes.get("remove"):
+                shutil.rmtree(legacy)
+            return Result(codes.get(args[2], 0), "")
+
+        with patch.object(manage, "LEGACY_TARGET", legacy), \
+                patch.object(manage, "stop", side_effect=lambda: actions.append("stop") or [3]), \
+                patch.object(manage, "remember", side_effect=lambda e: actions.append(("remember", e))), \
+                patch.object(manage, "run", side_effect=run), \
+                contextlib.redirect_stdout(io.StringIO()):
+            return manage.remove_legacy(), actions
+
+    def legacy(self, directory):
+        legacy = Path(directory) / manage.LEGACY_ID
+        legacy.mkdir()
+        (legacy / "manifest.json").write_text(json.dumps({"id": manage.LEGACY_ID}))
+        return legacy
+
     def test_original_installation_is_replaced_and_workspaces_kept(self):
         with tempfile.TemporaryDirectory() as directory:
-            legacy = Path(directory) / manage.LEGACY_ID
-            legacy.mkdir()
-            (legacy / "manifest.json").write_text(json.dumps({"id": manage.LEGACY_ID}))
-            actions = []
-            with patch.object(manage, "LEGACY_TARGET", legacy), \
-                    patch.object(manage, "stop", side_effect=lambda: actions.append("stop") or [3]), \
-                    patch.object(manage, "remember", side_effect=lambda e: actions.append(("remember", e))), \
-                    patch.object(manage, "run", side_effect=lambda *a, **k: actions.append(a[:3])), \
-                    contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(manage.remove_legacy(), [3])
+            legacy = self.legacy(directory)
+            result, actions = self.replace(legacy)
+            self.assertEqual(result, [3])
             self.assertEqual(actions[:3], ["stop", ("omarchy", "plugin", "disable"), ("remember", [3])])
             self.assertFalse(legacy.exists())
+
+    def test_original_is_kept_when_it_does_not_stop(self):
+        with tempfile.TemporaryDirectory() as directory:
+            legacy = self.legacy(directory)
+            with patch.object(manage, "LEGACY_TARGET", legacy), \
+                    patch.object(manage, "stop", side_effect=RuntimeError("did not stop")), \
+                    patch.object(manage, "run") as run:
+                with self.assertRaises(RuntimeError):
+                    manage.remove_legacy()
+            run.assert_not_called()
+            self.assertTrue(legacy.exists())
+
+    def test_original_is_kept_when_disable_or_remove_fails(self):
+        for codes, removes in (({"disable": 1}, True), ({"remove": 1}, True), ({}, False)):
+            with self.subTest(codes=codes, removes=removes), tempfile.TemporaryDirectory() as directory:
+                legacy = self.legacy(directory)
+                with self.assertRaises(RuntimeError):
+                    self.replace(legacy, codes, removes)
+                self.assertTrue(legacy.exists())
 
     def test_unrelated_folder_under_original_id_is_left_alone(self):
         with tempfile.TemporaryDirectory() as directory:

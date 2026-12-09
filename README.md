@@ -119,8 +119,10 @@ This validates and copies the plugin into
 immediately after the clock. It backs up `shell.json` under
 `~/.local/state/omnitiler/backups/` and leaves the centered clock anchor intact.
 Run the same command to update a local installation. If the original
-`theboxer71.omnitiler` is installed, it restores its windows, removes it, and
-keeps the remembered workspaces.
+`theboxer71.omnitiler` is installed, it restores its windows, removes it with
+`omarchy plugin remove`, and keeps the remembered workspaces. If the original
+cannot be stopped, disabled or removed, the installer stops and leaves it
+installed, since its code is what restores the windows it manages.
 
 Before replacing files, the installer restores every tiled window with IPC
 `release`, which keeps the remembered workspaces (with an older installed copy
