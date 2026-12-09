@@ -75,7 +75,7 @@ does not edit Hyprland configuration or require root access.
 ## Install
 
 ```sh
-omarchy plugin add https://github.com/moazbaghdadi/OmniTiler --enable
+omarchy plugin add https://github.com/moazbaghdadi/OmniTiler-Plus --enable
 omarchy plugin enable moazbaghdadi.omnitiler-plus --section center --after omarchy.clock
 ```
 
@@ -109,8 +109,8 @@ The local installer below does this for you.
 Clone the repository, then run the installer:
 
 ```sh
-git clone https://github.com/moazbaghdadi/OmniTiler.git
-cd OmniTiler
+git clone https://github.com/moazbaghdadi/OmniTiler-Plus.git
+cd OmniTiler-Plus
 python3 manage.py install
 ```
 

@@ -2,7 +2,7 @@
 
 **Name:** OmniTiler+ — Ultrawide Window Tiler for Omarchy
 
-**Repository:** https://github.com/moazbaghdadi/OmniTiler
+**Repository:** https://github.com/moazbaghdadi/OmniTiler-Plus
 
 **ID:** `moazbaghdadi.omnitiler-plus`
 
